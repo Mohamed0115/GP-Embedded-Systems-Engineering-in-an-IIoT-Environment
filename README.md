@@ -103,7 +103,7 @@ flowchart LR
 
 The project evaluated and worked with four industrial/network protocols:
 
-- **TCP/IP:** Connection-oriented, ordered delivery. Used in production for the **ITA-110/120** gateway (`Gateways/ITA/CDSR.py`) using carriage-return-terminated (`\r`) ASCII commands (`CH`, `GA`, `SP`, `SR`, `TO`, `TL`, `AQ`, `BD?`, `FV?`, `DS?`) and a 16-byte header (`BD=` + 13-byte big-endian struct `>BBBBBIf`) followed by 32-bit signed big-endian samples (`>i`).
+- **TCP/IP:** Connection-oriented, ordered delivery. Used in the platform for the **ITA-110/120** gateway (`Gateways/ITA/CDSR.py`) using carriage-return-terminated (`\r`) ASCII commands (`CH`, `GA`, `SP`, `SR`, `TO`, `TL`, `AQ`, `BD?`, `FV?`, `DS?`) and a 16-byte header (`BD=` + 13-byte big-endian struct `>BBBBBIf`) followed by 32-bit signed big-endian samples (`>i`).
 - **WebSocket:** Full-duplex real-time messaging over TCP. Used for the **CTC ConnectBridge** JSON API (`Gateways/CTC/functions.py`, `commands.py`) supporting authentication (`POST_LOGIN`), change subscriptions (`POST_SUB_CHANGES`), sensor discovery (`GET_DYN_CONNECTED`), and reading retrieval (`TAKE_DYN_READING`, `GET_DYN_READINGS`, `GET_DYN_TEMPS`, `GET_DYN_BATTS`).
 - **MQTT:** Lightweight publish/subscribe messaging over TCP via a **Mosquitto** broker (port `1883`, authenticated with `allow_anonymous false`). Used during testing with the **DBRANE** gateway and HiVor oil sensor (documented in the report; standalone scripts are not in this repo).
 - **UDP:** Lightweight, connectionless transport. Implemented and tested as client-server prototypes during the initial protocol exploration phase (documented in the report appendices; not in this repo).
@@ -129,6 +129,8 @@ The web application (`function-based-iiot-app-v2/app_clean.py`) is built with St
   - Supports uploading machine photos/blueprints, placing interactive measurement pins on machine images, assigning color-coded health status indicators, and opening dedicated point detail views.
   - Exposes configured measurement points to `views/gateways.py` so hardware channels bind directly to physical asset points.
 
+  ![New Diagnosis interactive assets hierarchy](docs/images/assets-hierarchy.jpg)
+
 - **Gateway Configuration (`views/gateways.py`, `views/ita_gateway.py`, `views/ctc_gateway.py`):**
   - Unified `Gateways` management UI (`gateways_component`) to register, edit, delete, and inspect **ITA-110** gateways in Table or Device view, inspect transaction logs, and open the embedded ITA-110 manual.
   - Per-channel configuration for all 16 ITA channels: measurement type (Acceleration, Velocity, Displacement, Temperature, Pressure), gain, sensitivity, `Fmax`, spectral lines, signal path (`SP`), optional high-pass/band-pass filters, measurement axis, and linked diagnosis point.
@@ -148,7 +150,7 @@ The web application (`function-based-iiot-app-v2/app_clean.py`) is built with St
 
 The target database architecture documented in the Graduation Project Report (Chapter 7, Figure 39) and Thesis Defense Presentation selects **PostgreSQL** over NoSQL and MySQL for full ACID compliance, strict relational integrity across plant assets and users, fine-grained role permissions, and native queryable `JSONB` storage for gateway channel configurations and reading payloads.
 
-### Designed PostgreSQL Schema (from Project Documentation)
+### Designed PostgreSQL Schema
 
 ```mermaid
 erDiagram
@@ -300,6 +302,8 @@ erDiagram
 .
 ├── LICENSE
 ├── README.md
+├── docs/
+│   └── images/                             # Platform & test-rig result screenshots
 ├── ita_data_*.csv                          # Sample raw ITA-110 CSV captures
 ├── Gateways/
 │   ├── CTC/
@@ -363,7 +367,7 @@ pip install streamlit numpy pandas plotly pillow streamlit-image-coordinates web
 
 ```bash
 cd function-based-iiot-app-v2
-streamlit run app_clean.py
+python -m streamlit run app_clean.py
 ```
 
 - **Offline / No-Hardware Mode:** To test the legacy `ITA-110 Gateway` and `CTC Connect` views without physical gateways connected, set `SIMULATION_MODE = True` in `function-based-iiot-app-v2/hardware/gateway_bridge.py` to use the mock drivers in `Gateways_Sim/`.
@@ -392,6 +396,17 @@ python test.py
 - **Test Rig Validation (ITA-110 vs. AZIMA DLI):** The platform was tested on a rotating machinery test rig using an **ITA-110** gateway and an **AC115** accelerometer (`Fmax = 1000 Hz`, `400` spectral lines, **Hanning** window, `100 mV/g` sensitivity, `Gain = 1`) across the X, Y (horizontal), and Z (vertical) axes. Time-domain waveforms and FFT spectra in both `g` and `mm/s` were cross-checked against a commercial **AZIMA DLI** vibration analyzer configured with identical parameters.
 - **High-Throughput TCP Buffer Optimization:** During testing with long trace lengths (up to `32,768` samples, ~131 KB per binary packet), the initial `9,000`-byte `asyncio` read chunk caused `TimeoutError` failures due to fragmented reads. Increasing the read buffer in `Gateways/ITA/CDSR.py` to `90,000` bytes eliminated timeouts and achieved reliable acquisition.
 - **Multi-Gateway Protocol Verification:** Verified live data acquisition from the ITA-110 (TCP/IP binary stream), CTC ConnectBridge (WebSocket JSON API), and DBRANE + HiVor oil sensor (Mosquitto MQTT broker publishing at 5-minute intervals).
+
+#### Sample Test-Rig Reading (ITA-110, Z-Axis Vertical)
+
+**Time Waveform (`g`):**
+![Vertical Z-axis time waveform](docs/images/vertical-waveform.jpg)
+
+**FFT Spectrum — Acceleration (`g`):**
+![Vertical Z-axis FFT spectrum in g](docs/images/vertical-spectrum-g.jpg)
+
+**FFT Spectrum — Velocity (`mm/s`):**
+![Vertical Z-axis FFT spectrum in mm/s](docs/images/vertical-spectrum-mms.jpg)
 
 ### Future Work (Planned)
 - **PostgreSQL Integration:** Connect the designed PostgreSQL schema (starting from `core/db_gateway_helpers.py`) to persist assets, users, gateway configurations, schedules, and historical readings.
